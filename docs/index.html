@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>P4CAN v3.29.3-DIAG4.9.9 · App 与固件后台交互预览</title>
+<style>
+:root{
+  --dBg:#f2f2f7;--dCard:#fff;--dSoft:#eeeef1;--dInk:#101014;--dSub:#77777f;
+  --dBlue:#007aff;--dNav:#ffffffed;--dLine:#ededf0;--dGreen:#28bf58;--dOrange:#ff9500;--dRed:#ff3b30;
+  --shellBg:#e5e5ea;--bezel:#1c1c1e;--shadow:0 20px 60px rgba(0,0,0,.18);
+  color-scheme:light;
+}
+html[data-theme="dark"]{
+  --dBg:#000;--dCard:#1c1c1e;--dSoft:#303034;--dInk:#fafafa;--dSub:#aaaab1;
+  --dBlue:#409cff;--dNav:#202024ed;--dLine:#343438;--dGreen:#30d158;--dOrange:#ff9f0a;--dRed:#ff453a;
+  --shellBg:#111114;--bezel:#2c2c2e;--shadow:0 24px 70px rgba(0,0,0,.6);
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{
+  margin:0;background:var(--shellBg);color:var(--dInk);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Helvetica Neue",sans-serif;
+  min-height:100vh;display:flex;flex-direction:column;align-items:center;
+  padding:16px 14px 36px;transition:background .25s,color .25s;
+}
+.previewBar{
+  width:100%;max-width:960px;background:var(--dCard);border-radius:18px;
+  padding:12px 16px;margin-bottom:18px;box-shadow:0 4px 20px rgba(0,0,0,.06);
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
+}
+.previewBrand{display:flex;align-items:center;gap:10px;min-width:0}
+.previewBadge{
+  font-size:11px;font-weight:650;padding:4px 9px;border-radius:99px;
+  background:rgba(0,122,255,.12);color:var(--dBlue);white-space:nowrap;
+}
+.previewTitle{font-size:15px;font-weight:700;letter-spacing:-.2px}
+.previewSub{font-size:12px;color:var(--dSub)}
+.previewBtns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;background:var(--dSoft);border-radius:12px;padding:3px;gap:2px}
+.seg button{
+  border:0;background:transparent;color:var(--dSub);font:inherit;font-size:12.5px;
+  font-weight:600;padding:6px 11px;border-radius:9px;cursor:pointer;transition:.18s;
+}
+.seg button.active{background:var(--dCard);color:var(--dInk);box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.ghLink{
+  font-size:12.5px;font-weight:600;color:var(--dBlue);text-decoration:none;
+  padding:6px 10px;border-radius:10px;background:var(--dSoft);
+}
+.ghLink:hover{opacity:.82}
+
+/* Device Stage */
+.stage{width:100%;display:flex;justify-content:center;align-items:flex-start}
+.device{
+  position:relative;overflow:hidden;background:var(--dBg);
+  transition:width .28s ease,height .28s ease,border-radius .28s ease,box-shadow .28s ease;
+  box-shadow:var(--shadow);
+}
+.device.mode-app{
+  width:392px;max-width:100%;height:812px;border-radius:48px;
+  border:11px solid var(--bezel);
+}
+.device.mode-web{
+  width:100%;max-width:860px;height:820px;border-radius:18px;
+  border:1px solid var(--dLine);
+}
+.iosStatus{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:12px 24px 4px;font-size:13px;font-weight:650;background:var(--dBg);
+  position:relative;z-index:20;
+}
+.island{
+  width:108px;height:28px;background:#000;border-radius:20px;
+  position:absolute;left:50%;transform:translateX(-50%);top:9px;
+}
+.iosIcons{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:650}
+.webChrome{
+  display:none;align-items:center;gap:10px;padding:10px 14px;
+  background:var(--dCard);border-bottom:1px solid var(--dLine);position:relative;z-index:20;
+}
+.mode-web .iosStatus{display:none}
+.mode-web .webChrome{display:flex}
+.dots{display:flex;gap:6px}
+.dots i{width:10px;height:10px;border-radius:50%;display:block}
+.dots i:nth-child(1){background:#ff5f57}
+.dots i:nth-child(2){background:#febc2e}
+.dots i:nth-child(3){background:#28c840}
+.addr{
+  flex:1;background:var(--dSoft);border-radius:10px;padding:6px 12px;
+  font-size:12.5px;color:var(--dSub);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+.appViewport{
+  position:relative;width:100%;background:var(--dBg);overflow:hidden;
+}
+.mode-app .appViewport{height:calc(100% - 44px)}
+.mode-web .appViewport{height:calc(100% - 47px)}
+
+/* Top Header */
+.topBar{
+  position:absolute;top:0;left:0;right:0;height:56px;padding:0 16px;
+  background:var(--dBg);display:flex;align-items:center;gap:8px;z-index:10;
+}
+.logo{font-size:27px;font-weight:750;letter-spacing:-.9px;margin-right:auto}
+.chip{
+  display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:650;
+  color:var(--dBlue);background:var(--dCard);padding:6px 10px;border:0;border-radius:18px;cursor:pointer;
+  box-shadow:0 2px 8px rgba(0,0,0,.04);
+}
+.live{
+  display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:650;
+  padding:0 10px;height:28px;border-radius:18px;background:var(--dCard);color:var(--dSub);
+  white-space:nowrap;
+}
+.live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dSub)}
+.live.ok{color:var(--dGreen)}
+.live.ok::before{background:var(--dGreen)}
+.live.busy{color:var(--dOrange)}
+.live.busy::before{background:var(--dOrange)}
+
+/* Scroll Pages */
+.page{
+  position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;
+  padding:64px 16px 96px;display:none;-webkit-overflow-scrolling:touch;
+}
+.page.active{display:block}
+.mode-web .page{padding:68px 28px 104px}
+.mode-web .pageInner{max-width:740px;margin:0 auto}
+
+/* Cards */
+.dBox{
+  background:var(--dCard);border-radius:20px;padding:16px;margin:0 0 13px;
+  box-shadow:0 4px 20px rgba(22,22,57,.045);overflow:hidden;
+}
+.dBox.clickable{cursor:pointer;transition:transform .12s,opacity .12s}
+.dBox.clickable:active{transform:scale(.99);opacity:.85}
+.dFlex{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dBox h2{margin:8px 0 2px;font-size:19px;font-weight:720;letter-spacing:-.5px}
+.dBox h3{margin:0;font-size:14.5px;font-weight:650}
+.dTag{
+  display:inline-flex;align-items:center;font-size:11px;font-weight:650;
+  border-radius:14px;padding:4px 9px;background:rgba(40,191,88,.14);color:var(--dGreen);
+}
+.dMeta{
+  border-top:1px solid var(--dLine);margin-top:12px;padding-top:10px;
+  font-size:11.5px;color:var(--dSub);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;
+}
+.dSmall{font-size:12px;color:var(--dSub);line-height:1.5;display:block}
+.dTiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 13px}
+.dTiles .dBox{margin:0;padding:13px;border-radius:17px}
+.dTiles b{font-size:21px;display:block;line-height:1.4;margin:3px 0}
+.dCaption{font-size:12px;color:var(--dSub);display:flex;align-items:center;gap:5px}
+
+/* Dual Rings */
+.dPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 0;text-align:center}
+.dRing{width:104px;height:104px;position:relative;display:grid;place-items:center;margin:0 auto}
+.dRing svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.dRing strong{font-size:20px;font-weight:740;letter-spacing:-.6px}
+.dPair small{display:block;margin-top:6px;font-size:12px;color:var(--dSub)}
+
+/* Rows & Stat Cards */
+.dTitle{margin:18px 4px 9px;color:var(--dSub);font-size:13.5px;font-weight:650}
+.dRow{padding:12px 0;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px}
+.dRow+.dRow{border-top:1px solid var(--dLine)}
+.dRow b{font-weight:620;text-align:right}
+.dBox>.dRow:first-child{padding-top:0}
+.dBox>.dRow:last-child{padding-bottom:0}
+.dGrid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.dStatCard{background:var(--dSoft);border-radius:13px;padding:12px;min-width:0}
+.dStatCard .k{font-size:12px;color:var(--dSub);margin-bottom:4px}
+.dStatCard .v{font-size:20px;font-weight:720;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dStatCard .s{font-size:11.5px;color:var(--dSub);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dCardFoot{
+  display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:10px;
+  border-top:1px solid var(--dLine);font-size:13px;color:var(--dSub);
+}
+.dCardFoot b{color:var(--dInk);font-weight:650}
+
+/* Feature Grid */
+.dGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.mode-web .dGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fCard{
+  background:var(--dCard);border-radius:18px;padding:14px;min-height:130px;position:relative;
+  display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;
+  box-shadow:0 3px 14px rgba(22,22,57,.045);transition:transform .12s;
+}
+.fCard:active{transform:scale(.98)}
+.fIco{
+  width:36px;height:36px;border-radius:11px;background:var(--dSoft);color:var(--dBlue);
+  display:grid;place-items:center;font-size:18px;
+}
+.fTop{display:flex;justify-content:space-between;align-items:flex-start}
+.fKey{font-size:14px;font-weight:660;line-height:1.3;margin-top:10px}
+.fDesc{font-size:11.5px;color:var(--dSub);line-height:1.4;margin-top:3px}
+.chev{font-size:18px;color:var(--dSub);opacity:.65}
+
+/* Toggle Switch */
+.sw{position:relative;display:inline-block;width:46px;height:27px;flex-shrink:0}
+.sw input{opacity:0;width:0;height:0}
+.sw span{
+  position:absolute;inset:0;background:#c6c6cb;border-radius:99px;transition:.2s;cursor:pointer;
+}
+html[data-theme="dark"] .sw span{background:#48484a}
+.sw span::before{
+  content:"";position:absolute;width:23px;height:23px;left:2px;top:2px;
+  background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.22);
+}
+.sw input:checked+span{background:var(--dGreen)}
+.sw input:checked+span::before{transform:translateX(19px)}
+
+/* Controls */
+.dBtn{
+  font:inherit;font-size:14.5px;font-weight:650;border:0;color:#fff;background:var(--dBlue);
+  padding:12px;border-radius:13px;width:100%;margin-top:10px;cursor:pointer;transition:.15s;
+}
+.dBtn:hover{opacity:.9}
+.dBtn:active{transform:scale(.99)}
+.dBtn.secondary{background:var(--dSoft);color:var(--dInk)}
+.dBtn:disabled{opacity:.45;cursor:not-allowed}
+.numInput{
+  font:inherit;font-size:15px;font-weight:650;padding:7px 10px;width:88px;text-align:center;
+  border:0;background:var(--dSoft);color:var(--dInk);border-radius:10px;
+}
+.powerBar{position:relative;background:var(--dSoft);height:9px;border-radius:9px;margin:13px 0 6px;overflow:hidden}
+.powerBar i{position:absolute;top:0;bottom:0;border-radius:9px;transition:left .15s,width .15s,background .15s}
+.powerBar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1.5px;background:var(--dSub);opacity:.7}
+.rangeSim{width:100%;margin-top:8px;accent-color:var(--dBlue)}
+.progWrap{height:8px;background:var(--dSoft);border-radius:9px;overflow:hidden;margin-top:10px;display:none}
+.progWrap.show{display:block}
+.progWrap i{display:block;height:100%;width:0;background:var(--dBlue);transition:width .18s}
+
+/* 3-Bus Row */
+.busRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:13px}
+.busCard{background:var(--dCard);border-radius:16px;padding:12px;box-shadow:0 3px 14px rgba(22,22,57,.04)}
+.busCard .dot{width:8px;height:8px;border-radius:50%;background:var(--dGreen);display:inline-block}
+.busCard b{display:block;font-size:15px;margin:5px 0 2px}
+.busCard small{font-size:11px;color:var(--dSub)}
+
+/* Bottom Nav */
+.bottomNav{
+  position:absolute;left:50%;transform:translateX(-50%);bottom:14px;
+  width:min(350px,calc(100% - 34px));height:60px;padding:4px;border-radius:32px;
+  background:var(--dNav);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border:1px solid rgba(136,136,136,.2);box-shadow:0 8px 28px rgba(22,22,40,.14);
+  display:flex;align-items:center;z-index:25;
+}
+.bottomNav button{
+  flex:1;height:50px;border:0;background:transparent;border-radius:26px;color:var(--dInk);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  font:inherit;font-size:10.5px;font-weight:600;cursor:pointer;transition:.16s;
+}
+.bottomNav button.active{background:var(--dSoft);color:var(--dBlue)}
+.bottomNav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+
+/* Slide-in Panel */
+.panel{
+  position:absolute;inset:0;background:var(--dBg);z-index:30;
+  transform:translateX(100%);transition:transform .24s cubic-bezier(.22,.9,.3,1);
+  overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px 94px;
+}
+.panel.show{transform:translateX(0)}
+.mode-web .panel{padding:0 28px 98px}
+.panelInner{max-width:740px;margin:0 auto}
+.panelTop{
+  position:sticky;top:0;background:var(--dBg);padding:12px 0 8px;
+  display:flex;align-items:center;gap:10px;z-index:5;
+}
+.backBtn{
+  width:34px;height:34px;border-radius:50%;border:0;background:var(--dCard);color:var(--dBlue);
+  display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.06);
+}
+.panelHero{font-size:25px;font-weight:750;letter-spacing:-.5px;margin:6px 0 14px}
+
+/* Toast & iOS Share Modal */
+.toast{
+  position:absolute;left:50%;transform:translateX(-50%);bottom:86px;max-width:88%;
+  background:rgba(20,20,24,.92);color:#fff;font-size:12.5px;font-weight:600;
+  padding:9px 14px;border-radius:16px;z-index:50;text-align:center;
+  opacity:0;pointer-events:none;transition:opacity .2s;
+}
+html[data-theme="dark"] .toast{background:rgba(52,52,58,.96)}
+.toast.show{opacity:1}
+
+.sheetShade{
+  position:absolute;inset:0;background:rgba(0,0,0,.38);z-index:60;
+  display:none;align-items:flex-end;justify-content:center;
+}
+.sheetShade.show{display:flex}
+.shareSheet{
+  width:100%;max-width:460px;background:var(--dCard);border-radius:22px 22px 0 0;
+  padding:16px 16px 26px;box-shadow:0 -10px 40px rgba(0,0,0,.2);
+}
+.shareApps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+.shareApp{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11.5px;color:var(--dSub)}
+.shareApp i{
+  width:48px;height:48px;border-radius:13px;display:grid;place-items:center;
+  font-style:normal;font-size:21px;background:var(--dSoft);color:var(--dInk);
+}
+.appOnly{display:block}.webOnly{display:none}
+.mode-web .appOnly{display:none}
+.mode-web .webOnly{display:block}
+.hintFoot{
+  margin-top:14px;font-size:12px;color:var(--dSub);text-align:center;max-width:780px;line-height:1.5;
+}
+.hintFoot a{color:var(--dBlue);text-decoration:none}
+@media (max-width:500px){
+  .device.mode-app{width:100%;border-width:7px;border-radius:36px;height:760px}
+  .mode-web .dGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+</style>
+</head>
+<body>
+
+<div class="previewBar">
+  <div class="previewBrand">
+    <div>
+      <div class="previewTitle">P4CAN v3.29.3-DIAG4.9.9 界面交互预览</div>
+      <div class="previewSub">纯前端交互模拟 · 模拟数据演示（不含任何源码）</div>
+    </div>
+    <span class="previewBadge">Build 55 · v4.9.9.55</span>
+  </div>
+  <div class="previewBtns">
+    <div class="seg" role="tablist" aria-label="界面模式">
+      <button id="btnModeApp" class="active" type="button">iOS 巨魔版 App</button>
+      <button id="btnModeWeb" type="button">固件 Web 后台</button>
+    </div>
+    <div class="seg" role="tablist" aria-label="外观主题">
+      <button id="btnThemeLight" class="active" type="button">浅色</button>
+      <button id="btnThemeDark" type="button">深色</button>
+    </div>
+    <a class="ghLink" href="https://github.com/Lianajdbduxn/P4CAN-Custom-Release/releases/latest" target="_blank" rel="noopener">前往下载 Release ↗</a>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="device mode-app" id="device">
+    <!-- iOS Status Bar -->
+    <div class="iosStatus">
+      <span>14:06</span>
+      <div class="island" aria-hidden="true"></div>
+      <div class="iosIcons"><span>5G</span><span>▮▮▮</span><span>92%</span></div>
+    </div>
+    <!-- Web Browser Chrome -->
+    <div class="webChrome">
+      <div class="dots"><i></i><i></i><i></i></div>
+      <div class="addr">http://192.168.4.1/</div>
+      <span style="font-size:11.5px;color:var(--dSub)">Wi-Fi 后台</span>
+    </div>
+
+    <div class="appViewport">
+      <header class="topBar">
+        <div class="logo" id="topTitle">状态</div>
+        <button class="chip" type="button" id="chipTemp" onclick="openPanel('panelHealth')">34.8 °C</button>
+        <span class="live ok" id="connPill">蓝牙在线</span>
+      </header>
+
+      <!-- PAGE: HOME -->
+      <main class="page active" id="page-home">
+        <div class="pageInner">
+          <section class="dBox">
+            <div class="dFlex">
+              <div style="min-width:0">
+                <span class="dTag" id="homeStateTag">车辆在线 · P 档待命</span>
+                <h2>Model 3 焕新版</h2>
+                <small class="dSmall">固件 v3.29.3-DIAG4.9.9 · 3 路 CAN</small>
+              </div>
+              <svg width="118" height="58" viewBox="0 0 120 60" aria-label="车辆轮廓" style="flex:none;opacity:.9">
+                <path d="M12 40c2-8 10-13 20-15l17-12c6-4 14-5 24-5 12 0 21 3 27 10l9 8c6 2 8 6 8 14H12z" fill="var(--dSoft)" stroke="var(--dSub)" stroke-width="1.6"/>
+                <path d="M36 25l14-10c4-3 10-4 18-4h5c8 0 15 2 20 8l6 6H36z" fill="var(--dCard)" stroke="var(--dSub)" stroke-width="1.2"/>
+                <circle cx="31" cy="41" r="9" fill="var(--dCard)" stroke="var(--dInk)" stroke-width="2.2"/>
+                <circle cx="31" cy="41" r="3.5" fill="var(--dSub)"/>
+                <circle cx="90" cy="41" r="9" fill="var(--dCard)" stroke="var(--dInk)" stroke-width="2.2"/>
+                <circle cx="90" cy="41" r="3.5" fill="var(--dSub)"/>
+              </svg>
+            </div>
+            <div class="dMeta">
+              <span id="homeComm">通信：BLE 直连（大文件自动切 Wi-Fi）</span>
+              <span>TLSSC 免重启：已保护</span>
+            </div>
+          </section>
+
+          <div class="dTiles">
+            <div class="dBox"><div class="dCaption">当前档位</div><b>P</b><small class="dSmall">D/R→P 锁死已护航</small></div>
+            <div class="dBox"><div class="dCaption">方向盘扭矩</div><b>0.00</b><small class="dSmall">原车实时 N·m</small></div>
+          </div>
+
+          <section class="dBox clickable" onclick="openPanel('panelBattery')">
+            <div class="dFlex">
+              <h3>动力电池</h3>
+              <span style="font-size:12.5px;color:var(--dBlue);font-weight:600">电池详情 ›</span>
+            </div>
+            <div class="dPair">
+              <div>
+                <div class="dRing">
+                  <svg viewBox="0 0 36 36">
+                    <circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--dSoft)" stroke-width="3.2"/>
+                    <circle id="homeSocArc" cx="18" cy="18" r="15.5" fill="none" stroke="var(--dGreen)" stroke-width="3.2" stroke-linecap="round" pathLength="100" stroke-dasharray="66 100"/>
+                  </svg>
+                  <strong id="homeSocTxt">66%</strong>
+                </div>
+                <small>剩余电量 · SOC</small>
+              </div>
+              <div>
+                <div class="dRing">
+                  <svg viewBox="0 0 36 36">
+                    <circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--dSoft)" stroke-width="3.2"/>
+                    <circle id="homeSohArc" cx="18" cy="18" r="15.5" fill="none" stroke="var(--dBlue)" stroke-width="3.2" stroke-linecap="round" pathLength="100" stroke-dasharray="89.7 100"/>
+                  </svg>
+                  <strong id="homeSohTxt">89.7%</strong>
+                </div>
+                <small>估算健康度 · SOH</small>
+              </div>
+            </div>
+            <div class="dMeta">
+              <span>满充容量 <b style="color:var(--dInk)">70.3 kWh</b></span>
+              <span>参考 <b id="homeRefTxt" style="color:var(--dInk)">78.4 kWh</b></span>
+            </div>
+          </section>
+
+          <section class="dBox clickable" onclick="openPanel('panelHealth')">
+            <div class="dFlex">
+              <div>
+                <h3>系统健康与重启记录</h3>
+                <small class="dSmall" style="margin-top:4px">正常上电（冷启动） · 今日重启 0 次</small>
+              </div>
+              <span class="chev">›</span>
+            </div>
+          </section>
+
+          <div class="busRow">
+            <div class="busCard"><span class="dot"></span><b>CAN 1</b><small>车身 · 在线</small></div>
+            <div class="busCard"><span class="dot"></span><b>CAN 2</b><small>底盘 · 在线</small></div>
+            <div class="busCard"><span class="dot"></span><b>CAN 3</b><small>PARTY · 在线</small></div>
+          </div>
+        </div>
+      </main>
+
+      <!-- PAGE: FEATURES -->
+      <main class="page" id="page-features">
+        <div class="pageInner">
+          <div class="dTitle" style="margin-top:2px">核心功能</div>
+          <div class="dGrid">
+            <div class="fCard" onclick="openPanel('panelShift')">
+              <div class="fTop"><div class="fIco">⇄</div><span class="chev">›</span></div>
+              <div><div class="fKey">SmartShift 自动换挡</div><div class="fDesc">上车秒挂 · D/R→P 锁死保护</div></div>
+            </div>
+            <div class="fCard" onclick="openPanel('panelTlssc')">
+              <div class="fTop"><div class="fIco">🛡</div><span class="chev">›</span></div>
+              <div><div class="fKey">TLSSC 免重启</div><div class="fDesc">四门唤醒 · P档 1+6 压制</div></div>
+            </div>
+            <div class="fCard" onclick="openPanel('panelAcDry')">
+              <div class="fTop"><div class="fIco">❄</div><span class="chev">›</span></div>
+              <div><div class="fKey">驻车空调干燥</div><div class="fDesc">锁车无人吹干并还原模式</div></div>
+            </div>
+            <div class="fCard" onclick="toggleCard('swSeatGuard')">
+              <div class="fTop">
+                <div class="fIco">💺</div>
+                <label class="sw" onclick="event.stopPropagation()"><input type="checkbox" id="swSeatGuard" checked onchange="toast('副驾迎宾防夹保护：'+(this.checked?'已开启':'已关闭'))"><span></span></label>
+              </div>
+              <div><div class="fKey">副驾迎宾防夹</div><div class="fDesc">后排有人时单次打断后移</div></div>
+            </div>
+            <div class="fCard" onclick="toggleCard('swAlc')">
+              <div class="fTop">
+                <div class="fIco">↹</div>
+                <label class="sw" onclick="event.stopPropagation()"><input type="checkbox" id="swAlc" checked onchange="toast('非高速 ALC 变道辅助：'+(this.checked?'已开启':'已关闭'))"><span></span></label>
+              </div>
+              <div><div class="fKey">非高速 ALC</div><div class="fDesc">AP 下打灯辅助变道</div></div>
+            </div>
+            <div class="fCard" onclick="toggleCard('swBlink')">
+              <div class="fTop">
+                <div class="fIco">◀▶</div>
+                <label class="sw" onclick="event.stopPropagation()"><input type="checkbox" id="swBlink" onchange="toast('转向灯优化：'+(this.checked?'已开启':'已关闭'))"><span></span></label>
+              </div>
+              <div><div class="fKey">转向灯优化</div><div class="fDesc">变道时长与自动回位微调</div></div>
+            </div>
+          </div>
+          <div class="dBox">
+            <div class="dRow"><span>当前运行策略</span><b style="color:var(--dGreen)">稀疏租约 · 零影响休眠</b></div>
+            <div class="dRow"><span>黑匣子状态</span><b>双缓冲 PSRAM 已武装</b></div>
+          </div>
+        </div>
+      </main>
+
+      <!-- PAGE: SYSTEM -->
+      <main class="page" id="page-system">
+        <div class="pageInner">
+          <div class="dTitle" style="margin-top:2px">诊断与升级</div>
+          <section class="dBox" style="padding:2px 16px">
+            <div class="dRow clickable" style="cursor:pointer" onclick="openPanel('panelBlackbox')">
+              <div><div style="font-weight:620">换挡黑匣子与抓包</div><small class="dSmall">双缓冲自动保留最新异常</small></div>
+              <span class="chev">›</span>
+            </div>
+            <div class="dRow clickable" style="cursor:pointer" onclick="openPanel('panelOta')">
+              <div><div style="font-weight:620">OTA 固件在线升级</div><small class="dSmall">当前 v3.29.3-DIAG4.9.9</small></div>
+              <span class="chev">›</span>
+            </div>
+            <div class="dRow clickable" style="cursor:pointer" onclick="openPanel('panelRadio')">
+              <div><div style="font-weight:620" id="sysRadioTitle">蓝牙与热点管理</div><small class="dSmall" id="sysRadioSub">巨魔增强版 v4.9.9.55 (Build 55)</small></div>
+              <span class="chev">›</span>
+            </div>
+          </section>
+          <div class="dTitle">关于</div>
+          <section class="dBox">
+            <div class="dRow"><span>固件版本</span><b>v3.29.3-DIAG4.9.9</b></div>
+            <div class="dRow appOnly"><span>iOS App 版本</span><b>4.9.9.55 (Build 55)</b></div>
+            <div class="dRow"><span>适配平台</span><b>ESP32-P4 + C6 (32MB)</b></div>
+          </section>
+        </div>
+      </main>
+
+      <!-- PANEL: BATTERY DETAIL -->
+      <section class="panel" id="panelBattery">
+        <div class="panelInner">
+          <div class="panelTop">
+            <button class="backBtn" onclick="closePanel()" aria-label="返回">‹</button>
+            <span style="font-weight:650">P4-CAN</span>
+          </div>
+          <div class="panelHero">电池健康</div>
+
+          <div class="dBox">
+            <div class="dFlex"><h3>电池功率</h3><b id="batPowTxt">-12.4 kW</b></div>
+            <div class="powerBar"><i id="batPowBar" style="left:45%;width:5%;background:var(--dOrange)"></i></div>
+            <div class="dFlex dSmall"><span>放电</span><span>充电 / 动能回收</span></div>
+            <input type="range" class="rangeSim" min="-80" max="120" value="-12" oninput="setSimPower(+this.value)" aria-label="模拟电池功率">
+          </div>
+
+          <div class="dBox">
+            <h3>电池温度</h3>
+            <div class="dGrid2">
+              <div class="dStatCard"><div class="k">最高温度</div><div class="v">23.5 °C</div><div class="s">Module #3</div></div>
+              <div class="dStatCard"><div class="k">最低温度</div><div class="v">23.0 °C</div><div class="s">Module #1</div></div>
+            </div>
+            <div class="dCardFoot"><span>温差</span><b style="color:var(--dGreen)">0.5 °C</b></div>
+          </div>
+
+          <div class="dBox">
+            <h3>电芯电压</h3>
+            <div class="dGrid2">
+              <div class="dStatCard"><div class="k">最高电压</div><div class="v">3.900 V</div><div class="s">Cell #24</div></div>
+              <div class="dStatCard"><div class="k">最低电压</div><div class="v">3.888 V</div><div class="s">Cell #47</div></div>
+            </div>
+            <div class="dCardFoot"><span>电芯压差</span><b style="color:var(--dGreen)">12 mV</b></div>
+          </div>
+
+          <div class="dBox">
+            <h3>累计使用量</h3>
+            <div class="dGrid2">
+              <div class="dStatCard"><div class="k">使用度数</div><div class="v">20606.85 度</div><div class="s">累计行驶 88489.83 km</div></div>
+              <div class="dStatCard"><div class="k">等效循环次数</div><div class="v" id="batCycles">262.84 次</div><div class="s">使用度数 ÷ 参考容量</div></div>
+            </div>
+            <div class="dCardFoot"><span>累计充电</span><b>21589.06 度</b></div>
+          </div>
+
+          <div class="dBox">
+            <h3>基础电气参数</h3>
+            <div style="height:6px"></div>
+            <div class="dRow"><span>满充容量</span><b>70.3 kWh</b></div>
+            <div class="dRow"><span>剩余能量</span><b>46.4 kWh</b></div>
+            <div class="dRow"><span>总电压</span><b>381.6 V</b></div>
+            <div class="dRow"><span>电流</span><b id="batAmpTxt">-32.5 A</b></div>
+          </div>
+
+          <div class="dBox">
+            <div class="dRow">
+              <label for="simRef">参考容量（kWh）</label>
+              <input class="numInput" type="number" id="simRef" min="45" max="120" step="0.1" value="78.4">
+            </div>
+            <small class="dSmall" id="batSohHint">满充 70.3 kWh，估算健康度 89.7%</small>
+            <button class="dBtn" type="button" onclick="saveSimRef()">保存参考容量（实时重算）</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL: SYSTEM HEALTH -->
+      <section class="panel" id="panelHealth">
+        <div class="panelInner">
+          <div class="panelTop">
+            <button class="backBtn" onclick="closePanel()" aria-label="返回">‹</button>
+            <span style="font-weight:650">P4-CAN</span>
+          </div>
+          <div class="panelHero">系统健康与重启记录</div>
+          <div class="dBox">
+            <div class="dRow"><span>P4 芯片温度</span><b>34.8 °C</b></div>
+            <div class="dRow"><span>本次峰值</span><b>36.1 °C</b></div>
+            <div class="dRow"><span>运行时间</span><b>1 时 12 分 08 秒</b></div>
+            <div class="dRow"><span>内部可用内存</span><b>282 KB</b></div>
+            <div class="dRow"><span>CAN 控制器就绪</span><b>35.0 ms</b></div>
+            <div class="dRow"><span>冷启动快照</span><b style="color:var(--dGreen)">已命中</b></div>
+          </div>
+          <div class="dTitle">重启黑匣子</div>
+          <div class="dBox">
+            <small class="dSmall">包含板卡启动历史、唤醒时间轴、防重启状态与最近 P 档踩刹车记录。巨魔版会自动切换板载 Wi-Fi 高速下载并切回 5G 后弹出分享面板。</small>
+            <button class="dBtn" type="button" onclick="demoExport('P4CAN-incident.json')">导出联合记录 JSON</button>
+          </div>
+          <div class="dTitle">板卡启动历史</div>
+          <div class="dBox">
+            <div class="dRow"><div>#284　正常上电 (冷启动)<small class="dSmall">CAN 35.0 ms · 无上次异常快照</small></div></div>
+            <div class="dRow"><div>#283　正常上电 (冷启动)<small class="dSmall">CAN 35.1 ms · 休眠唤醒</small></div></div>
+            <div class="dRow"><div>#282　软件重启 (主动/OTA)<small class="dSmall">CAN 66.1 ms · 上次运行 2 分 26 秒 · 23.8 °C</small></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL: SMARTSHIFT -->
+      <section class="panel" id="panelShift">
+        <div class="panelInner">
+          <div class="panelTop"><button class="backBtn" onclick="closePanel()" aria-label="返回">‹</button><span style="font-weight:650">功能</span></div>
+          <div class="panelHero">SmartShift 自动换挡</div>
+          <div class="dBox">
+            <div class="dRow"><span>自动换挡总开关</span><label class="sw"><input type="checkbox" checked onchange="toast('自动换挡：'+(this.checked?'已开启':'已关闭'))"><span></span></label></div>
+            <div class="dRow"><span>仅反打方向切换 D/R</span><label class="sw"><input type="checkbox" checked onchange="toast('仅反打方向切换：'+(this.checked?'已开启':'已关闭'))"><span></span></label></div>
+            <div class="dRow"><span>急减速安全锁</span><label class="sw"><input type="checkbox" checked onchange="toast('急减速安全锁：'+(this.checked?'已开启':'已关闭'))"><span></span></label></div>
+            <div class="dRow"><span>D/R→P 未松刹车锁死</span><b style="color:var(--dGreen)">已启用</b></div>
+            <div class="dRow"><span>允许换挡最大速度</span><b>8 km/h</b></div>
+          </div>
+          <div class="dBox"><small class="dSmall">已分离空载就绪与踩刹就绪状态：正常上车第一脚秒挂，黑屏异常态零误触；停稳解安全带自动回 P 档时未松刹车绝不误挂回 D/R 档。</small></div>
+        </div>
+      </section>
+
+      <!-- PANEL: TLSSC -->
+      <section class="panel" id="panelTlssc">
+        <div class="panelInner">
+          <div class="panelTop"><button class="backBtn" onclick="closePanel()" aria-label="返回">‹</button><span style="font-weight:650">功能</span></div>
+          <div class="panelHero">TLSSC 恢复与免重启</div>
+          <div class="dBox">
+            <div class="dRow"><span>TLSSC 免重启总开关</span><label class="sw"><input type="checkbox" checked onchange="toast('TLSSC 免重启：'+(this.checked?'已开启':'已关闭'))"><span></span></label></div>
+            <div class="dRow"><span>稀疏租约模式</span><label class="sw"><input type="checkbox" checked onchange="toast('稀疏租约：'+(this.checked?'已开启':'已关闭'))"><span></span></label></div>
+            <div class="dRow"><span>四门唤醒重开窗</span><b style="color:var(--dGreen)">主驾/副驾/后排全部已接入</b></div>
+            <div class="dRow"><span>P 档 / 预热跟发策略</span><b>1 + 6 事件驱动</b></div>
+            <div class="dRow"><span>本次上电车机重启次数</span><b style="color:var(--dGreen)">0 次</b></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL: AC DRY -->
+      <section class="panel" id="panelAcDry">
+        <div class="panelInner">
+          <div class="panelTop"><button class="backBtn" onclick="closePanel()" aria-label="返回">‹</button><span style="font-weight:650">功能</span></div>
+          <div class="panelHero">驻车空调干燥</div>
+          <div class="dBox">
+            <div class="dRow"><span>后台自动干燥总开关</span><label class="sw"><input type="checkbox" checked onchange="toast('驻车空调干燥：'+(this.checked?'已开启':'已关闭'))"><span></span></label></div>
+            <div style="margin-top:10px;font-size:13px;color:var(--dSub)">吹干持续时间</div>
+            <div class="seg" style="width:100%;margin-top:8px">
+              <button type="button" onclick="pickDryMin(this,1)">1 分钟</button>
+              <button type="button" class="active" onclick="pickDryMin(this,3)">3 分钟</button>
+              <button type="button" onclick="pickDryMin(this,5)">5 分钟</button>
+            </div>
+          </div>
+          <div class="dBox">
+            <div class="dRow"><span>P 档驻车状态</span><b style="color:var(--dGreen)">满足</b></div>
+            <div class="dRow"><span>锁车（折叠后视镜）</span><b style="color:var(--dGreen)">满足</b></div>
+            <div class="dRow"><span>主副驾净空无人</span><b style="color:var(--dGreen)">满足</b></div>
+            <div class="dRow"><span>本次行程开过制冷</span><b style="color:var(--dGreen)">满足</b></div>
+            <div class="dRow"><span>结束动作</span><b>自动还原空调模式与温度</b></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL: BLACKBOX -->
+      <section class="panel" id="panelBlackbox">
+        <div class="panelInner">
+          <div class="panelTop"><button class="backBtn" onclick="closePanel()" aria-label="返回">‹</button><span style="font-weight:650">系统</span></div>
+          <div class="panelHero">换挡黑匣子与抓包</div>
+          <div class="dBox">
+            <div class="dRow"><span>工作模式</span><b>双缓冲 PSRAM 滚动</b></div>
+            <div class="dRow"><span>状态</span><b style="color:var(--dGreen)">已武装（自动覆写最新异常）</b></div>
+            <div class="dRow"><span>缓存窗口</span><b>异常前 20 s + 后 2.5 s</b></div>
+            <button class="dBtn" type="button" onclick="demoExport('P4-CAN_parkbb.csv')">导出换挡黑匣子 CSV</button>
+            <button class="dBtn secondary" type="button" onclick="toast('已清空当前快照并重新武装（演示）')">清空黑匣子快照</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL: OTA -->
+      <section class="panel" id="panelOta">
+        <div class="panelInner">
+          <div class="panelTop"><button class="backBtn" onclick="closePanel()" aria-label="返回">‹</button><span style="font-weight:650">系统</span></div>
+          <div class="panelHero">OTA 固件在线升级</div>
+          <div class="dBox">
+            <div class="dRow"><span>当前固件</span><b>v3.29.3-DIAG4.9.9</b></div>
+            <small class="dSmall appOnly" style="margin-top:8px">巨魔增强版：点击下方按钮自动断开当前 Wi-Fi、切入板载热点高速上传固件，完成后自动切回 5G。</small>
+            <small class="dSmall webOnly" style="margin-top:8px">请确保手机/电脑已连接板载热点，上传过程中请勿断电。</small>
+            <div class="progWrap" id="otaProgWrap"><i id="otaProgBar"></i></div>
+            <small class="dSmall" id="otaProgMsg" style="margin-top:6px"></small>
+            <button class="dBtn" type="button" id="otaDemoBtn" onclick="demoOta()">选择 .bin 文件并升级（演示）</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL: RADIO / BLE -->
+      <section class="panel" id="panelRadio">
+        <div class="panelInner">
+          <div class="panelTop"><button class="backBtn" onclick="closePanel()" aria-label="返回">‹</button><span style="font-weight:650">系统</span></div>
+          <div class="panelHero" id="radioHero">蓝牙与热点管理</div>
+          <div class="dBox">
+            <div class="dRow"><span>板载 Wi-Fi 热点</span><label class="sw"><input type="checkbox" id="swWifi" checked onchange="toast('板载热点：'+(this.checked?'已开启':'已关闭（省电降温）'))"><span></span></label></div>
+            <div class="dRow"><span>无连接自动休眠</span><b>5 分钟</b></div>
+            <button class="dBtn secondary appOnly" type="button" onclick="toast('已断开板载 Wi-Fi，系统切回 5G（演示）')">断开板载 Wi-Fi 切回 5G</button>
+            <small class="dSmall appOnly" style="margin-top:10px">巨魔增强版 v4.9.9.55 (Build 55) · 平时蓝牙无感管理，大文件自动切换板载 Wi-Fi 高速传输。</small>
+          </div>
+        </div>
+      </section>
+
+      <!-- BOTTOM FLOATING NAV -->
+      <nav class="bottomNav" aria-label="主导航">
+        <button class="active" data-tab="home" onclick="switchTab('home')" type="button">
+          <svg viewBox="0 0 24 24"><path d="M12 13l4-4"/><circle cx="12" cy="13" r="8"/></svg><span>状态</span>
+        </button>
+        <button data-tab="features" onclick="switchTab('features')" type="button">
+          <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4"/></svg><span>功能</span>
+        </button>
+        <button data-tab="system" onclick="switchTab('system')" type="button">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>系统</span>
+        </button>
+      </nav>
+
+      <!-- TOAST -->
+      <div class="toast" id="toastBox"></div>
+
+      <!-- MOCK iOS SHARE SHEET -->
+      <div class="sheetShade" id="shareShade" onclick="if(event.target===this)closeShare()">
+        <div class="shareSheet">
+          <div class="dFlex">
+            <div><div style="font-weight:700;font-size:15px" id="shareFile">P4CAN-incident.json</div><small class="dSmall">已自动切回 5G，可直接发送或存储</small></div>
+            <button class="backBtn" onclick="closeShare()" type="button" aria-label="关闭">×</button>
+          </div>
+          <div class="shareApps">
+            <div class="shareApp"><i style="background:#07c160;color:#fff">💬</i><span>微信</span></div>
+            <div class="shareApp"><i style="background:#007aff;color:#fff">📁</i><span>存储到文件</span></div>
+            <div class="shareApp"><i style="background:#5856d6;color:#fff">📡</i><span>隔空投送</span></div>
+            <div class="shareApp"><i style="background:#ff9500;color:#fff">✉</i><span>邮件</span></div>
+          </div>
+          <button class="dBtn secondary" type="button" onclick="closeShare()">完成</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="hintFoot">
+  本页为纯前端静态交互模拟（使用模拟数据，不含固件或 App 源码）。<br>
+  实际安装包下载与校验信息请访问 <a href="https://github.com/Lianajdbduxn/P4CAN-Custom-Release/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>。
+</div>
+
+<script>
+let mode='app', toastTimer=0, busy=false;
+const $=id=>document.getElementById(id);
+
+function setMode(m){
+  mode=m;
+  const dev=$('device');
+  dev.classList.toggle('mode-app',m==='app');
+  dev.classList.toggle('mode-web',m==='web');
+  $('btnModeApp').classList.toggle('active',m==='app');
+  $('btnModeWeb').classList.toggle('active',m==='web');
+  $('connPill').textContent=m==='app'?'蓝牙在线':'已连接';
+  $('homeComm').textContent=m==='app'?'通信：BLE 直连（大文件自动切 Wi-Fi）':'通信：Wi-Fi 直连（192.168.4.1）';
+  $('sysRadioTitle').textContent=m==='app'?'蓝牙与热点管理':'Wi-Fi 热点设置';
+  $('sysRadioSub').textContent=m==='app'?'巨魔增强版 v4.9.9.55 (Build 55)':'自动休眠与省电配置';
+  $('radioHero').textContent=m==='app'?'蓝牙与热点管理':'Wi-Fi 热点设置';
+}
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');
+  $('btnThemeLight').classList.toggle('active',t==='light');
+  $('btnThemeDark').classList.toggle('active',t==='dark');
+}
+$('btnModeApp').onclick=()=>setMode('app');
+$('btnModeWeb').onclick=()=>setMode('web');
+$('btnThemeLight').onclick=()=>setTheme('light');
+$('btnThemeDark').onclick=()=>setTheme('dark');
+
+function switchTab(tab){
+  closePanel();
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+tab));
+  document.querySelectorAll('.bottomNav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  $('topTitle').textContent=tab==='home'?'状态':tab==='features'?'功能':'系统';
+}
+function openPanel(id){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('show',p.id===id));
+}
+function closePanel(){
+  document.querySelectorAll('.panel.show').forEach(p=>p.classList.remove('show'));
+}
+function toggleCard(id){
+  const el=$(id); if(!el)return;
+  el.checked=!el.checked;
+  el.dispatchEvent(new Event('change'));
+}
+function toast(msg,sticky=false){
+  const box=$('toastBox');
+  box.textContent=msg;
+  box.classList.add('show');
+  clearTimeout(toastTimer);
+  if(!sticky)toastTimer=setTimeout(()=>box.classList.remove('show'),3000);
+}
+function setSimPower(kw){
+  const amp=(kw*1000/381.6);
+  $('batPowTxt').textContent=(kw>0?'+':'')+kw.toFixed(1)+' kW';
+  $('batAmpTxt').textContent=(amp>0?'+':'')+amp.toFixed(1)+' A';
+  const w=Math.min(50,Math.abs(kw)/2.4);
+  const bar=$('batPowBar');
+  bar.style.left=(kw<0?50-w:50)+'%';
+  bar.style.width=w+'%';
+  bar.style.background=kw<0?'var(--dOrange)':'var(--dGreen)';
+}
+function saveSimRef(){
+  const v=parseFloat($('simRef').value);
+  if(!Number.isFinite(v)||v<45||v>120){toast('请输入 45~120 kWh 之间的参考容量');return;}
+  const full=70.3, dis=20606.85;
+  const soh=(full/v*100);
+  const cyc=(dis/v);
+  $('homeRefTxt').textContent=v.toFixed(1)+' kWh';
+  $('homeSohTxt').textContent=soh.toFixed(1)+'%';
+  $('homeSohArc').setAttribute('stroke-dasharray',Math.min(100,soh).toFixed(1)+' 100');
+  $('batSohHint').textContent='满充 70.3 kWh，估算健康度 '+soh.toFixed(1)+'%';
+  $('batCycles').textContent=cyc.toFixed(2)+' 次';
+  toast('已保存参考容量 '+v.toFixed(1)+' kWh（演示重算完成）');
+}
+function pickDryMin(btn,min){
+  btn.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b===btn));
+  toast('空调干燥时长已设为 '+min+' 分钟（演示）');
+}
+function demoExport(fname){
+  if(busy)return;
+  if(mode==='web'){
+    toast('已通过 Wi-Fi 导出 '+fname+'（模拟演示）');
+    return;
+  }
+  busy=true;
+  const pill=$('connPill');
+  pill.className='live busy';pill.textContent='Wi-Fi 传输中…';
+  toast('1/3 正在断开当前 Wi-Fi 并接入板载热点…',true);
+  setTimeout(()=>{
+    toast('2/3 正在高速下载 '+fname+'（蓝牙轮询已暂停）…',true);
+    setTimeout(()=>{
+      toast('3/3 下载完成，已自动切回 5G 并打开分享面板');
+      pill.className='live ok';pill.textContent='蓝牙在线';
+      $('shareFile').textContent=fname;
+      $('shareShade').classList.add('show');
+      busy=false;
+    },1100);
+  },900);
+}
+function closeShare(){$('shareShade').classList.remove('show');}
+function demoOta(){
+  if(busy)return;
+  busy=true;
+  const btn=$('otaDemoBtn'),wrap=$('otaProgWrap'),bar=$('otaProgBar'),msg=$('otaProgMsg');
+  btn.disabled=true;wrap.classList.add('show');bar.style.width='0%';
+  msg.textContent=mode==='app'?'正在切入板载 Wi-Fi 准备上传…':'正在上传固件…';
+  let p=0;
+  const iv=setInterval(()=>{
+    p+=20;
+    bar.style.width=Math.min(100,p)+'%';
+    msg.textContent=p<100?'Wi-Fi 高速上传中 '+p+'%':'刷写成功！板卡正在重启'+(mode==='app'?'，已自动切回 5G':'');
+    if(p>=100){
+      clearInterval(iv);
+      toast('OTA 演示完成（不会修改任何真实设备）');
+      setTimeout(()=>{btn.disabled=false;busy=false;},700);
+    }
+  },260);
+}
+setSimPower(-12);
+</script>
+</body>
+</html>
